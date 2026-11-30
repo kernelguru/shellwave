@@ -159,6 +159,9 @@ public struct NIOSSHUserAuthenticationOffer {
     /// Shellwave: set for keyboard-interactive offers (see ``keyboardInteractive(username:responder:)``).
     public var keyboardInteractive: NIOSSHKeyboardInteractiveResponder?
 
+    /// Shellwave: keyboard-interactive fallback for password offers.
+    public var keyboardInteractiveFallback: NIOSSHKeyboardInteractiveResponder?
+
     public init(username: String, serviceName: String, offer: Offer) {
         self.username = username
         self.offer = offer
@@ -212,6 +215,8 @@ extension SSHMessage.UserAuthRequestMessage {
         // We only ever ask for the ssh-connection service.
         self.username = request.username
         self.service = "ssh-connection"
+
+        self.keyboardInteractiveFallback = request.keyboardInteractiveFallback
 
         if let responder = request.keyboardInteractive {
             self.method = .keyboardInteractive(responder)

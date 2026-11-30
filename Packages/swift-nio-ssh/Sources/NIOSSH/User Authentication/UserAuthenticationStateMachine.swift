@@ -22,6 +22,14 @@ struct UserAuthenticationStateMachine {
     private let role: SSHConnectionRole
     /// Shellwave: responder of the keyboard-interactive request in flight.
     private var keyboardInteractiveResponder: NIOSSHKeyboardInteractiveResponder?
+    /// Shellwave: fallback to try once after a failed password request.
+    private var keyboardInteractiveFallback: KeyboardFallback?
+    private var usedKeyboardInteractiveFallback = false
+
+    private struct KeyboardFallback {
+        var username: String
+        var responder: NIOSSHKeyboardInteractiveResponder
+    }
 
     // TODO: The server SHOULD limit the number of authentication attempts the client may make.
     init(role: SSHConnectionRole, loop: EventLoop, sessionID: ByteBuffer) {
@@ -175,7 +183,19 @@ extension UserAuthenticationStateMachine {
             // Ok, the server didn't like that much. Let's try another one.
             self.state = .awaitingNextRequest
             precondition(responseCount == 1, "We don't support parallel authentication attempts yet!")
-            return self.requestNextAuthRequest(methods: .init(message), delegate: delegate)
+            let methods = NIOSSHAvailableUserAuthenticationMethods(message)
+            // Shellwave: retry a rejected password with keyboard-interactive, if offered.
+            if let fallback = self.keyboardInteractiveFallback, !self.usedKeyboardInteractiveFallback, methods.contains(.keyboardInteractive) {
+                self.usedKeyboardInteractiveFallback = true
+                self.keyboardInteractiveFallback = nil
+                let request = SSHMessage.UserAuthRequestMessage(
+                    username: fallback.username,
+                    service: Self.nextServiceName,
+                    method: .keyboardInteractive(fallback.responder)
+                )
+                return self.loop.makeSucceededFuture(request)
+            }
+            return self.requestNextAuthRequest(methods: methods, delegate: delegate)
         case (.client, .authenticationSucceeded):
             // We should ignore all further auth messages in this state.
             return nil
@@ -287,6 +307,9 @@ extension UserAuthenticationStateMachine {
             self.keyboardInteractiveResponder = responder
         } else {
             self.keyboardInteractiveResponder = nil
+        }
+        if let fallback = message.keyboardInteractiveFallback, !self.usedKeyboardInteractiveFallback {
+            self.keyboardInteractiveFallback = KeyboardFallback(username: message.username, responder: fallback)
         }
         switch (self.delegate, self.state) {
         case (.client, .awaitingNextRequest):

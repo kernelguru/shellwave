@@ -55,6 +55,14 @@ extension NIOSSHAvailableUserAuthenticationMethods {
 }
 
 extension NIOSSHUserAuthenticationOffer {
+    /// Offers a password; if the server rejects it but offers keyboard-interactive, NIOSSH
+    /// retries with keyboard-interactive on its own (one delegate call is enough).
+    public static func password(username: String, password: String, keyboardInteractiveFallback: NIOSSHKeyboardInteractiveResponder) -> NIOSSHUserAuthenticationOffer {
+        var offer = NIOSSHUserAuthenticationOffer(username: username, serviceName: "", offer: .password(.init(password: password)))
+        offer.keyboardInteractiveFallback = keyboardInteractiveFallback
+        return offer
+    }
+
     /// Offers keyboard-interactive authentication. The `offer` value is ignored for such offers.
     public static func keyboardInteractive(username: String, responder: NIOSSHKeyboardInteractiveResponder) -> NIOSSHUserAuthenticationOffer {
         var offer = NIOSSHUserAuthenticationOffer(username: username, serviceName: "", offer: .none)

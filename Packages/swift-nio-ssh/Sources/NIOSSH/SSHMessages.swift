@@ -161,6 +161,9 @@ extension SSHMessage {
         var username: String
         var service: String
         var method: Method
+        /// Shellwave: not on the wire. If set, the state machine retries with keyboard-interactive
+        /// on its own when this request fails and the server offers that method.
+        var keyboardInteractiveFallback: NIOSSHKeyboardInteractiveResponder? = nil
     }
 
     /// SSH_MSG_USERAUTH_INFO_REQUEST (RFC 4256). Teilt sich die Nummer 60 mit PK_OK.

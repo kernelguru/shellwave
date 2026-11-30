@@ -11,7 +11,6 @@ final class PasswordAuthDelegate: NIOSSHClientUserAuthenticationDelegate, @unche
     private let password: String
     private let host: String
     private var triedPassword = false
-    private var keyboardAttempts = 0
     /// Das gespeicherte Passwort wird pro Verbindung nur einmal automatisch eingesetzt;
     /// fragt der Server erneut, war es falsch – dann fragt die App nach.
     private var usedStoredPassword = false
@@ -23,32 +22,26 @@ final class PasswordAuthDelegate: NIOSSHClientUserAuthenticationDelegate, @unche
         self.host = host
     }
 
+    /// Citadel fragt diesen Delegate nur einmal. Deshalb ein einziges Angebot: Passwort, und
+    /// NIOSSH wechselt selbst zu keyboard-interactive, wenn der Server nur das anbietet.
     func nextAuthenticationType(
         availableMethods: NIOSSHAvailableUserAuthenticationMethods,
         nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
     ) {
         lock.lock()
-        defer { lock.unlock() }
-        if !triedPassword, availableMethods.contains(.password) {
-            triedPassword = true
-            nextChallengePromise.succeed(
-                NIOSSHUserAuthenticationOffer(username: username, serviceName: "", offer: .password(.init(password: password)))
-            )
+        let first = !triedPassword
+        triedPassword = true
+        lock.unlock()
+        guard first else {
+            nextChallengePromise.fail(SSHConnectError.authenticationRejected)
             return
         }
-        if keyboardAttempts < 2, availableMethods.contains(.keyboardInteractive) {
-            keyboardAttempts += 1
-            let responder = NIOSSHKeyboardInteractiveResponder { [weak self] challenge, promise in
-                guard let self else {
-                    promise.fail(SSHConnectError.authenticationRejected)
-                    return
-                }
-                self.answer(challenge, promise: promise)
-            }
-            nextChallengePromise.succeed(.keyboardInteractive(username: username, responder: responder))
-            return
+        let responder = NIOSSHKeyboardInteractiveResponder { [self] challenge, promise in
+            self.answer(challenge, promise: promise)
         }
-        nextChallengePromise.fail(SSHConnectError.authenticationRejected)
+        nextChallengePromise.succeed(
+            .password(username: username, password: password, keyboardInteractiveFallback: responder)
+        )
     }
 
     private func answer(_ challenge: NIOSSHKeyboardInteractiveChallenge, promise: EventLoopPromise<[String]>) {
