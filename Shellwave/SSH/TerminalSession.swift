@@ -167,6 +167,14 @@ final class TerminalSession: ObservableObject, Identifiable {
         }
     }
 
+    /// Login-Banner des Servers (vor der Anmeldung) wie bei OpenSSH ins Terminal schreiben.
+    private func showBanner(_ banner: String) {
+        let text = banner.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        display(Array(text.utf8))
+        if !text.hasSuffix("\r\n") { display(Array("\r\n".utf8)) }
+    }
+
     /// Ausgabe ins Terminal schreiben und für den Kontext merken.
     private func display(_ bytes: [UInt8]) {
         terminalView.feed(byteArray: bytes[...])
@@ -228,9 +236,13 @@ final class TerminalSession: ObservableObject, Identifiable {
         do {
             state = host.auth == .certificate && !host.isNetBird ? .renewingCertificate : .connecting
             connectingDetail = nil
-            let client = try await SSHConnector.connect(to: host, certificates: certificates, hosts: hosts) { [weak self] text in
-                self?.connectingDetail = text
-            }
+            let client = try await SSHConnector.connect(
+                to: host, certificates: certificates, hosts: hosts,
+                progress: { [weak self] text in self?.connectingDetail = text },
+                onBanner: { [weak self] banner in
+                    Task { @MainActor in self?.showBanner(banner) }
+                }
+            )
             connectingDetail = nil
             state = .connecting
             self.client = client

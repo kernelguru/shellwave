@@ -20,7 +20,8 @@ enum SSHConnector {
         hosts: HostStore,
         override: AuthOverride? = nil,
         username: String? = nil,
-        progress: ((String) -> Void)? = nil
+        progress: ((String) -> Void)? = nil,
+        onBanner: (@Sendable (String) -> Void)? = nil
     ) async throws -> SSHClient {
         if host.isNetBird {
             return try await NetBirdManager.shared.connectSSH(host: host, username: username ?? host.username, progress: progress)
@@ -40,7 +41,7 @@ enum SSHConnector {
         )
         settings.connectTimeout = .seconds(15)
         do {
-            return try await openClient(settings)
+            return try await openClient(settings, onBanner: onBanner)
         } catch {
             guard SSHConnectError.isRejection(error) else { throw error }
             let kind: AuthMethod
@@ -55,13 +56,16 @@ enum SSHConnector {
 
     /// Wie `SSHClient.connect(to:)`, schließt aber die TCP-Verbindung, wenn die Anmeldung
     /// scheitert (sonst bleibt sie offen, bis der Server nach LoginGraceTime aufgibt).
-    static func openClient(_ settings: SSHClientSettings) async throws -> SSHClient {
+    static func openClient(_ settings: SSHClientSettings, onBanner: (@Sendable (String) -> Void)? = nil) async throws -> SSHClient {
         let channel = try await ClientBootstrap(group: settings.group.any())
             .connectTimeout(settings.connectTimeout)
             .channelOption(ChannelOptions.socket(SocketOptionLevel(SOL_SOCKET), SO_REUSEADDR), value: 1)
             .channelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
             .connect(host: settings.host, port: settings.port)
             .get()
+        // Login-Banner (SSH_MSG_USERAUTH_BANNER) kommt vor der Anmeldung
+        if let onBanner { NIOSSHBannerObserver.observe(channel, handler: onBanner) }
+        defer { NIOSSHBannerObserver.remove(channel) }
         do {
             return try await SSHClient.connect(on: channel, settings: settings)
         } catch {

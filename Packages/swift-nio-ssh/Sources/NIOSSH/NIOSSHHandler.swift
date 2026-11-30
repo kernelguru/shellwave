@@ -229,6 +229,9 @@ extension NIOSSHHandler: ChannelDuplexHandler {
             // Welp, we immediately have to close.
             context.close(promise: nil)
         case .event(let event):
+            if let banner = event as? NIOUserAuthBannerEvent {
+                NIOSSHBannerObserver.notify(context.channel, message: banner.message)
+            }
             context.fireUserInboundEventTriggered(event)
         }
     }

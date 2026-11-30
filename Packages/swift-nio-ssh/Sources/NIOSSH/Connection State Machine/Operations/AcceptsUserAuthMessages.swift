@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+import NIOConcurrencyHelpers
 import NIOCore
 
 protocol AcceptsUserAuthMessages {
@@ -128,5 +129,26 @@ extension AcceptsUserAuthMessages {
 
     private static func transform(_ result: SSHMessage.UserAuthRequestMessage?) -> SSHMultiMessage? {
         result.map { SSHMultiMessage(.userAuthRequest($0)) }
+    }
+}
+
+/// Shellwave: lets an app see the pre-authentication banner (SSH_MSG_USERAUTH_BANNER) of a
+/// specific connection without adding a channel handler (Citadel builds the pipeline itself).
+public enum NIOSSHBannerObserver {
+    private static let lock = NIOLock()
+    nonisolated(unsafe) private static var handlers: [ObjectIdentifier: @Sendable (String) -> Void] = [:]
+
+    /// Calls `handler` for every banner the server sends on `channel`.
+    public static func observe(_ channel: Channel, handler: @escaping @Sendable (String) -> Void) {
+        lock.withLock { handlers[ObjectIdentifier(channel)] = handler }
+    }
+
+    public static func remove(_ channel: Channel) {
+        _ = lock.withLock { handlers.removeValue(forKey: ObjectIdentifier(channel)) }
+    }
+
+    static func notify(_ channel: Channel, message: String) {
+        let handler = lock.withLock { handlers[ObjectIdentifier(channel)] }
+        handler?(message)
     }
 }
