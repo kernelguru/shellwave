@@ -12,9 +12,9 @@ packages:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.20.0
   swift-nio-ssh:
-    # derselbe Fork, den Citadel nutzt (Zertifikats-Login)
-    url: https://github.com/Wellz26/swift-nio-ssh
-    minorVersion: 0.3.4
+    # Lokale Kopie des Forks, den Citadel nutzt (Zertifikats-Login, Wellz26 0.3.7),
+    # ergänzt um keyboard-interactive (RFC 4256). Überschreibt Citadels Abhängigkeit.
+    path: Packages/swift-nio-ssh
   swift-nio:
     url: https://github.com/apple/swift-nio
     from: 2.81.0

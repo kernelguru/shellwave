@@ -51,7 +51,8 @@ enum SSHConnector {
         if let override {
             switch override {
             case .password(let pw):
-                return { .passwordBased(username: user, password: pw) }
+                let name = host.hostname
+                return { .custom(PasswordAuthDelegate(username: user, password: pw, host: name)) }
             case .deviceKey:
                 let key = DeviceKey.shared.privateKey
                 return { .ed25519(username: user, privateKey: key) }
@@ -61,7 +62,9 @@ enum SSHConnector {
         case .password:
             let password = host.password
             guard !password.isEmpty else { throw SSHConnectError.missingPassword }
-            return { .passwordBased(username: user, password: password) }
+            let name = host.hostname
+            // „password“ und, falls der Server nur das anbietet, „keyboard-interactive“
+            return { .custom(PasswordAuthDelegate(username: user, password: password, host: name)) }
         case .key:
             let key = DeviceKey.shared.privateKey
             return { .ed25519(username: user, privateKey: key) }
