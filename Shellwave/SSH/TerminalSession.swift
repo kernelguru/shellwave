@@ -391,8 +391,8 @@ final class TerminalSession: ObservableObject, Identifiable {
 
     static func describe(_ error: Error) -> String {
         if let e = error as? LocalizedError, let text = e.errorDescription { return text }
-        if error is AuthenticationFailed || "\(error)".contains("allAuthenticationOptionsFailed") {
-            return SSHConnectError.authenticationRejected.errorDescription ?? "\(error)"
+        if SSHConnectError.isRejection(error) {
+            return "Der Server hat die Anmeldung abgelehnt."
         }
         return "\(error)"
     }

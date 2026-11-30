@@ -45,6 +45,8 @@ targets:
         product: NIOSSH
       - package: swift-nio
         product: NIOCore
+      - package: swift-nio
+        product: NIOPosix
       - package: MoshKit
       - package: Yams
       - framework: poc/nbkit/NBKit.xcframework

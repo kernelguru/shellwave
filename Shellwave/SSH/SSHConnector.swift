@@ -1,6 +1,7 @@
 import Citadel
 import Foundation
 import NIOCore
+import NIOPosix
 import NIOSSH
 
 /// Baut SSH-Verbindungen zu einem Host auf – mit Zertifikat, Geräte-Key oder Passwort.
@@ -38,7 +39,35 @@ enum SSHConnector {
             hostKeyValidator: .custom(validator)
         )
         settings.connectTimeout = .seconds(15)
-        return try await SSHClient.connect(to: settings)
+        do {
+            return try await openClient(settings)
+        } catch {
+            guard SSHConnectError.isRejection(error) else { throw error }
+            let kind: AuthMethod
+            switch override {
+            case .password: kind = .password
+            case .deviceKey: kind = .key
+            case nil: kind = host.auth
+            }
+            throw SSHConnectError.rejected(for: kind)
+        }
+    }
+
+    /// Wie `SSHClient.connect(to:)`, schließt aber die TCP-Verbindung, wenn die Anmeldung
+    /// scheitert (sonst bleibt sie offen, bis der Server nach LoginGraceTime aufgibt).
+    static func openClient(_ settings: SSHClientSettings) async throws -> SSHClient {
+        let channel = try await ClientBootstrap(group: settings.group.any())
+            .connectTimeout(settings.connectTimeout)
+            .channelOption(ChannelOptions.socket(SocketOptionLevel(SOL_SOCKET), SO_REUSEADDR), value: 1)
+            .channelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
+            .connect(host: settings.host, port: settings.port)
+            .get()
+        do {
+            return try await SSHClient.connect(on: channel, settings: settings)
+        } catch {
+            try? await channel.close().get()
+            throw error
+        }
     }
 
     static func authentication(

@@ -508,12 +508,12 @@ final class NetBirdManager: ObservableObject {
         )
         settings.connectTimeout = .seconds(20)
         do {
-            let client = try await SSHClient.connect(to: settings)
+            let client = try await SSHConnector.openClient(settings)
             note("SSH \(username)@\(host.hostname) (\(ip)) verbunden")
             return client
         } catch {
             note("SSH \(username)@\(host.hostname): \(Self.describe(error))")
-            if TerminalSession.describe(error) == SSHConnectError.authenticationRejected.errorDescription {
+            if SSHConnectError.isRejection(error) {
                 // Token wurde abgelehnt: beim nächsten Versuch neu anmelden
                 forgetToken()
                 throw NetBirdError.sshRejected
