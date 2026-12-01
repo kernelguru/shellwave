@@ -109,7 +109,7 @@ struct MLKEM768X25519KeyExchange: NIOSSHKeyExchangeAlgorithmProtocol {
             sessionID = previousSessionIdentifier
         } else {
             var hashBytes = allocator.buffer(capacity: SHA256.Digest.byteCount)
-            hashBytes.writeContiguousBytes(exchangeHash)
+            hashBytes.writeBytes(Array(exchangeHash))
             sessionID = hashBytes
         }
 
