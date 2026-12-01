@@ -101,9 +101,10 @@ final class TerminalSession: ObservableObject, Identifiable {
     }
 
     /// Erkennt das Betriebssystem im Hintergrund und merkt es sich beim Host.
-    private func detectOS(on client: SSHClient) {
+    private func detectOS(on client: SSHClient, delay: Duration = .zero) {
         let hosts = self.hosts, id = initialHost.id
         Task {
+            if delay > .zero { try? await Task.sleep(for: delay) }
             if let os = await OSDetector.detect(on: client) {
                 hosts.learnOS(os, for: id)
             }
@@ -247,8 +248,6 @@ final class TerminalSession: ObservableObject, Identifiable {
             state = .connecting
             self.client = client
             SharedConnections.shared.register(client, for: initialHost.id)
-            detectOS(on: client)
-
             let (stream, continuation) = AsyncStream<[UInt8]>.makeStream()
             inputContinuation = continuation
 
@@ -280,10 +279,17 @@ final class TerminalSession: ObservableObject, Identifiable {
                     try? await outbound.write(ByteBuffer(string: attach + "\r"))
                 }
 
+                // System-Erkennung erst, wenn die Shell läuft: OpenSSH gibt die PAM-Begrüßung
+                // (MOTD, „Last login“) nur an die erste Sitzung der Verbindung.
+                var detectionStarted = false
                 for try await event in inbound {
                     switch event {
                     case .stdout(let buffer), .stderr(let buffer):
                         self.display(Array(buffer.readableBytesView))
+                    }
+                    if !detectionStarted {
+                        detectionStarted = true
+                        self.detectOS(on: client, delay: .seconds(2))
                     }
                 }
             }
